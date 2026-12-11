@@ -1,6 +1,7 @@
 const cases = [
   {
     id: 'cafe', category: '01 / 咖啡门店 · 设计示例', title: '把周末留给一杯咖啡',
+    label: '咖啡门店', style: '生活方式 · 氛围种草', teaser: '用一个放松的日常场景，让人记住一家店。',
     summary: '面向社区咖啡店的日常种草内容，把「来坐一会儿」变成一个具体、可感受的场景。',
     design: '深绿与奶油色建立安静的氛围，咖啡照片承担情绪，大标题只讲一个主题。适合用在门店日常、周末探店与生活方式分享。',
     copyTitle: '周末不用排满，留一点时间给咖啡。',
@@ -11,6 +12,7 @@ const cases = [
   },
   {
     id: 'bakery', category: '02 / 甜品烘焙 · 设计示例', title: '今天的快乐是草莓给的',
+    label: '甜品烘焙', style: '产品展示 · 情绪文案', teaser: '把产品放在画面中心，让文案带出一点心动。',
     summary: '面向独立甜品店的产品内容，用草莓蛋糕做视觉主角，给「想吃一点甜」一个温柔的理由。',
     design: '樱桃红呼应草莓，奶油色留白托住产品。标题带一点情绪，画面减少干扰，把注意力放在蛋糕的质感与细节。',
     copyTitle: '今天的小奖励，是一块草莓蛋糕。',
@@ -21,6 +23,7 @@ const cases = [
   },
   {
     id: 'creator', category: '03 / 个人 IP · 设计示例', title: '小红书新手，第一篇发什么？',
+    label: '个人 IP', style: '知识分享 · 清单干货', teaser: '一个明确的问题，三个可以马上动笔的方向。',
     summary: '面向刚开始分享的个人创作者，用一个具体问题串起三个选题方向，展示知识类内容的组织方式。',
     design: '蓝黄对比突出问题，短句与序号帮助阅读。封面只负责提出问题，内页再按「方向＋例子」逐一展开。',
     copyTitle: '第一篇笔记，可以从你已经知道的事开始。',
@@ -60,61 +63,136 @@ cases.forEach(item => {
   item.pages ??= [{src: `assets/${item.id}-cover.png`, title: item.alt}];
   item.group ??= caseGroups[item.id] || 'life';
 });
-cases.sort((a, b) => Number(b.isNew || 0) - Number(a.isNew || 0));
+// Featured series lead the grid, then newest first.
+const featuredIds = ['tailoring', 'platform-content', 'brand-ip'];
+const rank = item => featuredIds.includes(item.id) ? 1000 - featuredIds.indexOf(item.id) : Number(item.isNew || 0);
+cases.sort((a, b) => rank(b) - rank(a));
 let visibleCases = cases;
 const grid = document.querySelector('.work-grid');
-for (const item of [...industryCases, ...recentCases, ...newCases]) {
+const coverOf = item => assetPreviews[item.pages[0].src]?.cover || item.pages[0].src;
+const cardById = new Map();
+cases.forEach((item, index) => {
+  const featured = featuredIds.includes(item.id);
   const article = document.createElement('article');
-  article.className = 'work-card';
+  article.className = `work-card reveal${featured ? ' is-featured' : ''}`;
   const cover = document.createElement('button');
   cover.className = `cover-button ${item.id}`;
+  cover.type = 'button';
   cover.dataset.case = item.id;
   cover.setAttribute('aria-haspopup', 'dialog');
-  cover.setAttribute('aria-label', `查看${item.label}示例：${item.title}，共${item.pages.length}张`);
+  cover.setAttribute('aria-label', `查看${item.label || ''}示例：${item.title}，共${item.pages.length}张`);
   const image = document.createElement('img');
-  image.src = assetPreviews[item.pages[0].src]?.cover || item.pages[0].src;
+  const preview = assetPreviews[item.pages[0].src];
+  image.src = coverOf(item);
   image.alt = item.alt;
-  image.width = 1080;
-  image.height = 1440;
-  image.loading = 'lazy';
+  image.width = preview?.width || 1080;
+  image.height = preview?.height || 1440;
+  image.loading = index < 3 ? 'eager' : 'lazy';
   image.decoding = 'async';
+  if (index === 0) image.fetchPriority = 'high';
   const badge = document.createElement('span');
   badge.className = 'page-badge';
-  badge.textContent = `${item.concept ? '概念案例 · ' : item.recent ? '近期作品 · ' : ''}${item.pages.length} 张图文`;
+  badge.textContent = `${item.concept ? '概念 · ' : ''}${item.pages.length} 张`;
   const view = document.createElement('span');
   view.className = 'view-label';
   view.textContent = '查看整组 ↗';
   cover.append(image, badge, view);
+
+  const body = document.createElement('div');
+  body.className = 'work-body';
   const meta = document.createElement('div');
   meta.className = 'work-meta';
   const label = document.createElement('span');
   label.textContent = item.category.replace(' · 设计示例', '');
   const style = document.createElement('span');
-  style.textContent = item.style;
+  style.textContent = item.style || '';
   meta.append(label, style);
   const heading = document.createElement('h3');
   const title = document.createElement('button');
+  title.type = 'button';
   title.dataset.case = item.id;
   title.setAttribute('aria-haspopup', 'dialog');
   title.textContent = item.title;
   heading.append(title);
   const description = document.createElement('p');
-  description.textContent = item.teaser;
-  article.append(cover, meta, heading, description);
+  description.className = 'work-teaser';
+  description.textContent = featured ? item.summary : (item.teaser || item.summary);
+  body.append(meta, heading, description);
+  if (featured) {
+    const strip = document.createElement('div');
+    strip.className = 'work-pages';
+    strip.setAttribute('aria-hidden', 'true');
+    for (const page of item.pages.slice(1, 5)) {
+      const thumb = document.createElement('img');
+      thumb.src = assetPreviews[page.src]?.thumb || page.src;
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+      thumb.width = 150;
+      thumb.height = 200;
+      strip.append(thumb);
+    }
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'work-more';
+    more.dataset.case = item.id;
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.textContent = `整组 ${item.pages.length} 张图文 →`;
+    body.append(strip, more);
+  }
+  article.append(cover, body);
   grid.append(article);
-}
-const cardById = new Map([...grid.children].map(card => [card.querySelector('[data-case]').dataset.case, card]));
-cases.forEach((item, index) => {
-  const card = cardById.get(item.id);
-  const coverImage = card.querySelector('.cover-button img');
-  const preview = assetPreviews[item.pages[0].src];
-  coverImage.src = preview?.cover || item.pages[0].src;
-  if (preview) { coverImage.width = preview.width; coverImage.height = preview.height; }
-  coverImage.alt = item.alt;
-  coverImage.loading = index === 0 ? 'eager' : 'lazy';
-  coverImage.fetchPriority = index === 0 ? 'high' : 'auto';
-  grid.append(card);
+  cardById.set(item.id, article);
 });
+
+// Hero stats come from the real data so they never go stale.
+const statValues = {
+  cases: cases.length,
+  pages: cases.reduce((sum, item) => sum + item.pages.length, 0),
+  groups: new Set(cases.map(item => item.group)).size
+};
+document.querySelectorAll('[data-stat]').forEach(el => { el.textContent = String(statValues[el.dataset.stat]); });
+
+// Hero feed: two rows of covers drifting in opposite directions.
+const feedRows = [...document.querySelectorAll('.feed-row')];
+const feedOrder = [...cases].sort((a, b) => Number(b.isNew || 0) - Number(a.isNew || 0));
+feedRows.forEach((row, r) => {
+  const items = feedOrder.filter((_, i) => i % feedRows.length === r);
+  const make = (item, clone) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'feed-item';
+    button.dataset.case = item.id;
+    button.setAttribute('aria-haspopup', 'dialog');
+    if (clone) { button.tabIndex = -1; button.setAttribute('aria-hidden', 'true'); }
+    else button.setAttribute('aria-label', `查看作品：${item.title}`);
+    const img = document.createElement('img');
+    img.src = coverOf(item).replace(/\.webp$/, '-m.webp');
+    img.alt = '';
+    img.width = 360;
+    img.height = 480;
+    img.decoding = 'async';
+    img.addEventListener('error', () => { if (!img.dataset.fallback) { img.dataset.fallback = '1'; img.src = coverOf(item); } });
+    button.append(img);
+    return button;
+  };
+  row.append(...items.map(item => make(item, false)), ...items.map(item => make(item, true)));
+});
+
+// Header border once the page scrolls.
+const header = document.querySelector('.site-header');
+const onScroll = () => header.classList.toggle('is-scrolled', window.scrollY > 8);
+window.addEventListener('scroll', onScroll, {passive: true});
+onScroll();
+
+// Scroll reveal.
+if ('IntersectionObserver' in window) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add('is-in'); observer.unobserve(entry.target); }
+  }, {rootMargin: '0px 0px -8% 0px', threshold: 0.08});
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+} else {
+  document.querySelectorAll('.reveal').forEach(el => el.classList.add('is-in'));
+}
 const filterButtons = [...document.querySelectorAll('[data-filter]')];
 for (const button of filterButtons) {
   const count = button.dataset.filter === 'all' ? cases.length : cases.filter(item => matchesFilter(item, button.dataset.filter)).length;
@@ -232,13 +310,15 @@ function moveCase(step) {
   const next = visibleCases[(position + step + visibleCases.length) % visibleCases.length];
   renderCase(cases.indexOf(next));
 }
-document.querySelectorAll('[data-case]').forEach(button => button.addEventListener('click', () => {
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-case]');
+  if (!button || dialog.contains(button)) return;
   triggerElement = button;
   renderCase(cases.findIndex(item => item.id === button.dataset.case));
   dialog.showModal();
   document.body.classList.add('dialog-open');
   document.querySelector('#close-dialog').focus({preventScroll:true});
-}));
+});
 document.querySelector('#close-dialog').addEventListener('click', () => dialog.close());
 document.querySelector('#previous-case').addEventListener('click', () => moveCase(-1));
 document.querySelector('#next-case').addEventListener('click', () => moveCase(1));
@@ -267,6 +347,15 @@ dialog.addEventListener('keydown', event => {
   if (event.key === 'ArrowRight') { event.preventDefault(); cases[selectedCase].pages.length > 1 ? renderPage(selectedPage + 1) : moveCase(1); }
   if (event.key === 'ArrowLeft') { event.preventDefault(); cases[selectedCase].pages.length > 1 ? renderPage(selectedPage - 1) : moveCase(-1); }
 });
+
+document.querySelectorAll('.plan-cta').forEach(link => link.addEventListener('click', () => {
+  const plan = link.closest('.plan');
+  const name = plan?.querySelector('.plan-name')?.textContent?.trim();
+  const price = plan?.querySelector('.plan-price')?.textContent?.replace(/\s+/g, ' ').replace(/\s*\/\s*/, ' / ').trim();
+  if (name) {
+    document.querySelector('#contact-status').textContent = `已参考「${name} ${price}」：点击上方按钮复制小红书号，私信发来你的需求即可。`;
+  }
+}));
 
 document.querySelector('#copy-contact').addEventListener('click', async () => {
   const status = document.querySelector('#contact-status');
