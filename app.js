@@ -58,10 +58,21 @@ if ('serviceWorker' in navigator) {
 
 const dialog = document.querySelector('#case-dialog');
 cases.push(...industryCases, ...recentCases, ...newCases);
-const caseGroups = {cafe: 'food', bakery: 'food', creator: 'creator', fashion: 'style', travel: 'tourism', fragrance: 'product'};
+// 精简为 4 大核心场景分类：品牌与门店 / 产品与包装 / 知识与个人 IP / 生活与文旅
+const caseGroups = {
+  tailoring: 'brand', 'fitness-studio': 'brand', 'eyewear-store': 'brand',
+  'home-cleaning': 'brand', 'independent-bookstore': 'brand', cafe: 'brand',
+  bakery: 'brand', tea: 'brand', 'pottery-opening': 'brand',
+  'lab-tubes': 'product', 'lab-molds': 'product', 'osmanthus-letter': 'product',
+  'flower-afterwork': 'product', fragrance: 'product', 'ai-lookbook': 'product', fashion: 'product',
+  'platform-content': 'knowledge', 'brand-ip': 'knowledge', creator: 'knowledge',
+  'western-sichuan': 'lifestyle', tibet: 'lifestyle', xinjiang: 'lifestyle',
+  travel: 'lifestyle', home: 'lifestyle', flowers: 'lifestyle',
+  pets: 'lifestyle', pottery: 'lifestyle', nails: 'lifestyle'
+};
 cases.forEach(item => {
   item.pages ??= [{src: `assets/${item.id}-cover.png`, title: item.alt}];
-  item.group ??= caseGroups[item.id] || 'life';
+  item.group = caseGroups[item.id] || 'lifestyle';
 });
 // Featured series lead the grid, then newest first.
 const featuredIds = ['tailoring', 'platform-content', 'brand-ip'];
@@ -242,12 +253,17 @@ caseContact.href = '#contact';
 caseContact.textContent = '我想做类似的图文';
 document.querySelector('.detail-disclaimer').after(caseContact);
 caseContact.addEventListener('click', () => {
-  triggerElement = document.querySelector('#copy-contact');
+  const item = cases[selectedCase];
+  selectedRefCase = `${item.label || item.title}（${item.title}）`;
+  document.querySelector('#contact-status').textContent = `已记下参考作品「${item.title}」：点「复制需求模板」可直接带入。`;
+  triggerElement = document.querySelector('#copy-brief') || document.querySelector('#copy-contact');
   dialog.close();
 });
 let selectedCase = 0;
 let selectedPage = 0;
 let triggerElement = null;
+let selectedPlan = '';
+let selectedRefCase = '';
 function renderPage(index) {
   const item = cases[selectedCase];
   selectedPage = Math.max(0, Math.min(index, item.pages.length - 1));
@@ -272,7 +288,8 @@ function renderCase(index) {
   selectedCase = (index + cases.length) % cases.length;
   const item = cases[selectedCase];
   const position = visibleCases.indexOf(item) + 1;
-  const values = {'case-counter': `作品 ${position} / ${visibleCases.length}`, 'case-category': item.category, 'case-title': item.title, 'case-summary': item.summary, 'case-design': item.design, 'case-copy-title': item.copyTitle, 'case-copy': item.copy, 'case-tags': item.tags};
+  const counterText = position > 0 ? `作品 ${position} / ${visibleCases.length}` : `作品 ${cases.indexOf(item) + 1} / ${cases.length}`;
+  const values = {'case-counter': counterText, 'case-category': item.category, 'case-title': item.title, 'case-summary': item.summary, 'case-design': item.design, 'case-copy-title': item.copyTitle, 'case-copy': item.copy, 'case-tags': item.tags};
   document.querySelector('#previous-case').disabled = visibleCases.length < 2;
   document.querySelector('#next-case').disabled = visibleCases.length < 2;
   for (const [id, value] of Object.entries(values)) document.getElementById(id).textContent = value;
@@ -348,20 +365,57 @@ dialog.addEventListener('keydown', event => {
   if (event.key === 'ArrowLeft') { event.preventDefault(); cases[selectedCase].pages.length > 1 ? renderPage(selectedPage - 1) : moveCase(-1); }
 });
 
+// Transform tabs (before -> after showcase)
+const transformTabs = [...document.querySelectorAll('[data-transform-tab]')];
+const transformPanels = [...document.querySelectorAll('[data-transform-panel]')];
+function selectTransformTab(key) {
+  transformTabs.forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.transformTab === key)));
+  transformPanels.forEach(panel => { panel.hidden = panel.dataset.transformPanel !== key; });
+}
+transformTabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => selectTransformTab(tab.dataset.transformTab));
+  tab.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const next = transformTabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + transformTabs.length) % transformTabs.length];
+    selectTransformTab(next.dataset.transformTab);
+    next.focus();
+  });
+});
+
 document.querySelectorAll('.plan-cta').forEach(link => link.addEventListener('click', () => {
   const plan = link.closest('.plan');
   const name = plan?.querySelector('.plan-name')?.textContent?.trim();
   const price = plan?.querySelector('.plan-price')?.textContent?.replace(/\s+/g, ' ').replace(/\s*\/\s*/, ' / ').trim();
   if (name) {
-    document.querySelector('#contact-status').textContent = `已参考「${name} ${price}」：点击上方按钮复制小红书号，私信发来你的需求即可。`;
+    selectedPlan = `${name} ${price}`;
+    document.querySelector('#contact-status').textContent = `已参考「${selectedPlan}」：点「复制需求模板」可直接带入套餐，或直接复制小红书号私信我。`;
   }
 }));
+
+document.querySelector('#copy-brief')?.addEventListener('click', async () => {
+  const status = document.querySelector('#contact-status');
+  const lines = [
+    '你好，想咨询小红书图文设计：',
+    '1. 行业 / 产品：',
+    `2. 参考方案：${selectedPlan || '（体验单 ¥39 / 标准版 ¥99 / 进阶版 ¥299 / 定制）'}`,
+    `3. 喜欢的参考案例：${selectedRefCase || '（可填作品名或发送截图）'}`,
+    '4. 现有资料（文字 / 实拍图 / 参数表）：',
+    '5. 期望交付时间：'
+  ];
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    status.textContent = '已复制需求模板！打开小红书搜 49936549707，粘贴填空发给我即可。';
+  } catch {
+    status.textContent = '未能自动复制，请直接私信发我「行业+资料+预算+时间」即可。';
+  }
+});
 
 document.querySelector('#copy-contact').addEventListener('click', async () => {
   const status = document.querySelector('#contact-status');
   try {
     await navigator.clipboard.writeText(document.querySelector('#contact-id').textContent.trim());
-    status.textContent = '已复制。打开小红书，搜索这个小红书号即可找到我。';
+    status.textContent = '已复制小红书号 49936549707。打开小红书搜索即可找到我。';
   } catch {
     status.textContent = '请长按或选中小红书号 49936549707 复制。';
   }
